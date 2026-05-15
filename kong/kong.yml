@@ -1,0 +1,221 @@
+_format_version: "3.0"
+
+# ═══════════════════════════════════════════════════════════════
+# KONG API Gateway — HVNH Multi-Agent System
+# Chế độ: DB-less (Declarative Config)
+# Kiến trúc: Nginx → Kong → Backend_1 / Backend_2 (Round Robin)
+# ═══════════════════════════════════════════════════════════════
+
+# ── UPSTREAMS (Load Balancer) ─────────────────────────────────
+upstreams:
+  - name: hvnh_backend_upstream
+    algorithm: round-robin
+    healthchecks:
+      active:
+        healthy:
+          interval: 30
+          successes: 2
+        unhealthy:
+          interval: 10
+          http_failures: 3
+        http_path: /health
+        timeout: 5
+    targets:
+      - target: hvnh_backend_1:8000
+        weight: 100
+      - target: hvnh_backend_2:8000
+        weight: 100
+
+# ── SERVICES & ROUTES ─────────────────────────────────────────
+services:
+
+  # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  # 1. SSE STREAMING — Agent endpoints (cần timeout dài 5 phút)
+  # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  - name: agent-streaming
+    url: http://hvnh_backend_upstream
+    read_timeout: 1800000      # 5 phút — SSE streaming tokens
+    write_timeout: 1800000
+    connect_timeout: 10000
+    routes:
+      #  Job Agent — CV đánh giá + tuyển dụng
+      - name: agent-job
+        paths:
+          - /api/v1/agents/job
+        strip_path: false
+        methods:
+          - GET
+          - POST
+          - PUT
+          - PATCH
+          - DELETE
+          - OPTIONS
+
+      # Regulation Agent — Quy chế HVNH
+      - name: agent-regulation
+        paths:
+          - /api/v1/agents/regulation
+        strip_path: false
+        methods:
+          - GET
+          - POST
+          - PUT
+          - PATCH
+          - DELETE
+          - OPTIONS
+
+      #  Research Agent — Nghiên cứu khoa học
+      - name: agent-research
+        paths:
+          - /api/v1/agents/research
+        strip_path: false
+        methods:
+          - GET
+          - POST
+          - PUT
+          - PATCH
+          - DELETE
+          - OPTIONS
+
+      # 🎓 Scholarship Agent — Học bổng
+      - name: agent-scholarship
+        paths:
+          - /api/v1/agents/scholarship
+        strip_path: false
+        methods:
+          - GET
+          - POST
+          - OPTIONS
+
+      #  Event Agent — Sự kiện & hội thảo
+      - name: agent-event
+        paths:
+          - /api/v1/agents/event
+        strip_path: false
+        methods:
+          - GET
+          - POST
+          - OPTIONS
+
+      #  IT Study Agent — Gia sư CNTT
+      - name: agent-it-study
+        paths:
+          - /api/v1/agents/it-study
+        strip_path: false
+        methods:
+          - GET
+          - POST
+          - OPTIONS
+
+      #  Plagiarism Agent — Kiểm tra đạo văn
+      - name: agent-plagiarism
+        paths:
+          - /api/v1/agents/plagiarism
+        strip_path: false
+        methods:
+          - GET
+          - POST
+          - OPTIONS
+
+ 
+  # . API THƯỜNG — Auth, Chat, Admin (timeout ngắn hơn)
+  - name: api-standard
+    url: http://hvnh_backend_upstream
+    read_timeout: 60000       # 1 phút — đủ cho API thường
+    write_timeout: 60000
+    connect_timeout: 10000
+    routes:
+      #  Auth — Đăng nhập / JWT
+      - name: auth
+        paths:
+          - /api/v1/auth
+        strip_path: false
+        methods:
+          - GET
+          - POST
+          - OPTIONS
+
+      #  Chat History — Lịch sử hội thoại
+      - name: chat-history
+        paths:
+          - /api/v1/chats
+        strip_path: false
+        methods:
+          - GET
+          - POST
+          - PUT
+          - PATCH
+          - DELETE
+          - OPTIONS
+
+      # Admin Panel — Quản trị hệ thống
+      - name: admin-panel
+        paths:
+          - /api/v1/admin
+        strip_path: false
+        methods:
+          - GET
+          - POST
+          - PUT
+          - PATCH
+          - DELETE
+          - OPTIONS
+
+      # Data Pipeline — Preview / Commit dữ liệu
+      - name: data-pipeline
+        paths:
+          - /api/v1/pipeline
+        strip_path: false
+        methods:
+          - GET
+          - POST
+          - OPTIONS
+
+      # Suggestions — Gợi ý câu hỏi
+      - name: suggestions
+        paths:
+          - /api/v1/suggestions
+        strip_path: false
+        methods:
+          - GET
+          - OPTIONS
+
+      # API Docs (Swagger)
+      - name: api-docs
+        paths:
+          - /api/v1/docs
+          - /api/v1/redoc
+          - /api/v1/openapi.json
+        strip_path: false
+        methods:
+          - GET
+          - OPTIONS
+
+  # SYSTEM — Health check + LangServe Playground
+  - name: system
+    url: http://hvnh_backend_upstream
+    read_timeout: 10000
+    write_timeout: 10000
+    connect_timeout: 5000
+    routes:
+      #  Health Check
+      - name: health
+        paths:
+          - /health
+        strip_path: false
+        methods:
+          - GET
+
+      #  LangServe Playground
+      - name: research-playground
+        paths:
+          - /research
+        strip_path: false
+
+      #  Root
+      - name: root
+        paths:
+          - /
+        strip_path: false
+        methods:
+          - GET

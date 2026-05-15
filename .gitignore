@@ -1,0 +1,14 @@
+.env
+.venv/
+docker_data/
+__pycache__/
+*.pyc
+node_modules/
+.DS_Store
+.idea/
+.vscode/
+logs/
+.env
+.env.local
+.env.*
+node_modules

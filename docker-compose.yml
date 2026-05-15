@@ -1,0 +1,154 @@
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: hvnh_postgres
+    ports:
+      - "127.0.0.1:5436:5432"
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: hvnh_agent_db
+    volumes:
+      - ./docker_data/postgres:/var/lib/postgresql/data
+    networks:
+      - agent_network
+    restart: unless-stopped
+  chromadb:
+    image: chromadb/chroma:0.5.20
+    container_name: hvnh_chroma
+    ports:
+      - "127.0.0.1:8005:8000"
+    volumes:
+      - ./docker_data/chroma:/chroma/chroma
+    environment:
+      IS_PERSISTENT: "TRUE"
+      ANONYMIZED_TELEMETRY: "FALSE"
+    networks:
+      - agent_network
+    restart: unless-stopped
+  minio:
+    image: minio/minio:latest
+    container_name: hvnh_minio
+    ports:
+      - "127.0.0.1:9005:9000"
+      - "9006:9001"
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    volumes:
+      - ./docker_data/minio:/data
+    command: server /data --console-address ":9001"
+    networks:
+      - agent_network
+    restart: unless-stopped
+  backend_1:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    container_name: hvnh_backend_1
+    volumes:
+      - .:/app
+    env_file: .env
+    environment:
+      - CHROMA_DB_HOST=hvnh_chroma
+      - CHROMA_DB_PORT=8000
+      - MINIO_HOST=hvnh_minio
+      - MINIO_PORT=9000
+      - ENVIRONMENT=production
+    expose:
+      - "8000"
+    depends_on:
+      - postgres
+      - chromadb
+      - minio
+    networks:
+      - agent_network
+    restart: unless-stopped
+  backend_2:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    container_name: hvnh_backend_2
+    volumes:
+      - .:/app
+    env_file: .env
+    environment:
+      - CHROMA_DB_HOST=hvnh_chroma
+      - CHROMA_DB_PORT=8000
+      - MINIO_HOST=hvnh_minio
+      - MINIO_PORT=9000
+      - ENVIRONMENT=production
+    expose:
+      - "8000"
+    depends_on:
+      - postgres
+      - chromadb
+      - minio
+    networks:
+      - agent_network
+    restart: unless-stopped
+  kong:
+    image: kong:3.6
+    container_name: hvnh_kong
+    environment:
+      KONG_DATABASE: "off"
+      KONG_DECLARATIVE_CONFIG: /kong/declarative/kong.yml
+      KONG_PROXY_ACCESS_LOG: /dev/stdout
+      KONG_ADMIN_ACCESS_LOG: /dev/stdout
+      KONG_PROXY_ERROR_LOG: /dev/stderr
+      KONG_ADMIN_ERROR_LOG: /dev/stderr
+      KONG_ADMIN_LISTEN: 0.0.0.0:8001
+    ports:
+      - "8000:8000"
+      - "127.0.0.1:8001:8001"
+    volumes:
+      - ./kong/kong.yml:/kong/declarative/kong.yml
+    depends_on:
+      - backend_1
+      - backend_2
+    networks:
+      - agent_network
+    restart: unless-stopped
+  # Kong Dashboard (Konga) — Giao dien web quan ly Kong API Gateway
+  konga:
+    image: pantsel/konga:latest
+    container_name: hvnh_konga
+    environment:
+      NODE_ENV: production
+    ports:
+      - "1337:1337"
+    volumes:
+      - ./docker_data/konga:/app/kongadata
+    depends_on:
+      - kong
+    networks:
+      - agent_network
+    restart: unless-stopped
+  client:
+    build: ./client/alothanh
+    container_name: hvnh_client
+    expose:
+      - "80"
+    depends_on:
+      - kong
+    networks:
+      - agent_network
+  nginx:
+    image: nginx:latest
+    container_name: hvnh_nginx
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf
+      - /etc/letsencrypt:/etc/letsencrypt
+    depends_on:
+      - client
+      - kong
+    networks:
+      - agent_network
+    restart: unless-stopped
+networks:
+  agent_network:
+    driver: bridge
+

@@ -1,0 +1,17 @@
+.venv
+.git
+client/
+node_modules/
+docker_data/
+database/
+__pycache__
+*.pyc
+.env
+.env.local
+kong/
+ngrok-bin/
+docs/
+docker-compose.yml
+start_all.bat
+start_all.sh
+start_ngrok_test.bat
